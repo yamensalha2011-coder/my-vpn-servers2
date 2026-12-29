@@ -8,9 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: .github/workflows
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -18,24 +15,33 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Fix URLs
+      - name: Organize and Fix Files
         run: |
+          mkdir -p build_dir
+          cp -r app build_dir/ 2>/dev/null || cp -r .github/workflows/app build_dir/
+          cp settings.gradle.kts build_dir/ 2>/dev/null || cp .github/workflows/settings.gradle.kts build_dir/
+          cp build.gradle.kts build_dir/ 2>/dev/null || cp .github/workflows/build.gradle.kts build_dir/
+          printf "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\n" > build_dir/gradle.properties
           python3 -c '
-          p1 = "http" + "://https://android.com"
-          f1 = open("app/src/main/AndroidManifest.xml").read().replace("http://android.com", p1)
-          open("app/src/main/AndroidManifest.xml", "w").write(f1)
-          p2 = "https" + "://https://githubusercontent.com"
-          f2 = open("app/src/main/java/com/example/mypersonalvpn/MainActivity.kt").read().replace("https://githubusercontent.com", p2)
-          open("app/src/main/java/com/example/mypersonalvpn/MainActivity.kt", "w").write(f2)
+          import glob
+          p1 = "http" + "://https://android.com" + "/apk/res/android"
+          for f in glob.glob("build_dir/**/AndroidManifest.xml", recursive=True):
+              txt = open(f).read().replace("http://android.com", p1)
+              open(f, "w").write(txt)
+          p2 = "https" + "://https://githubusercontent.com" + "/yamensalha2011-coder/my-vpn-servers/main/servers.json"
+          for f in glob.glob("build_dir/**/MainActivity.kt", recursive=True):
+              txt = open(f).read().replace("https://githubusercontent.com", p2)
+              open(f, "w").write(txt)
           '
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.4'
       - name: Build Debug APK
+        working-directory: build_dir
         run: gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MyPersonalVPN-APK
-          path: .github/workflows/app/build/outputs/apk/debug/app-debug.apk
+          path: build_dir/app/build/outputs/apk/debug/app-debug.apk
